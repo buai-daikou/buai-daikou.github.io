@@ -1,0 +1,553 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<!-- このファイルはインターネットに一切接続しません(下の設定で通信そのものを禁止しています) -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; frame-src blob:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>売上データ 匿名化・実名もどしツール</title>
+<style>
+  :root { --ink:#1f2933; --sub:#5b6770; --line:#d9dee3; --bg:#f6f7f9; --acc:#2f6f8f; --ok:#2e7d4f; --warn:#b4531a; --bad:#b3261e; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: "Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif; color:var(--ink); background:var(--bg); line-height:1.6; }
+  header { background:#fff; border-bottom:1px solid var(--line); padding:16px 24px; }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:4px 0 0; color:var(--sub); font-size:13px; }
+  main { max-width:980px; margin:0 auto; padding:20px 24px 60px; }
+  .tabs { display:flex; gap:8px; margin-bottom:16px; }
+  .tabs button { flex:1; padding:14px; font-size:16px; border:1px solid var(--line); background:#fff; border-radius:10px; cursor:pointer; color:var(--sub); }
+  .tabs button.on { border-color:var(--acc); color:var(--acc); font-weight:bold; box-shadow:0 0 0 2px rgba(47,111,143,.15); }
+  section.card { background:#fff; border:1px solid var(--line); border-radius:12px; padding:18px 20px; margin-bottom:16px; }
+  section.card h2 { margin:0 0 8px; font-size:17px; }
+  .step { display:inline-block; background:var(--acc); color:#fff; border-radius:999px; padding:0 10px; font-size:13px; margin-right:6px; }
+  .muted { color:var(--sub); font-size:13px; }
+  .drop { border:2px dashed var(--line); border-radius:10px; padding:26px; text-align:center; cursor:pointer; color:var(--sub); }
+  .drop.hover { border-color:var(--acc); background:#eef5f8; }
+  .btn { display:inline-block; padding:10px 18px; font-size:15px; border-radius:8px; border:1px solid var(--acc); background:var(--acc); color:#fff; cursor:pointer; }
+  .btn.sub { background:#fff; color:var(--acc); }
+  .btn:disabled { opacity:.4; cursor:not-allowed; }
+  table { border-collapse:collapse; width:100%; font-size:13px; }
+  th, td { border:1px solid var(--line); padding:5px 8px; text-align:left; vertical-align:top; }
+  th { background:#f0f2f4; }
+  .scroll { overflow:auto; max-height:320px; border:1px solid var(--line); border-radius:8px; }
+  .scroll table { border:none; }
+  select { font-size:14px; padding:4px; }
+  .msg { padding:10px 14px; border-radius:8px; margin:10px 0; font-size:14px; }
+  .msg.ok { background:#e8f4ec; color:var(--ok); }
+  .msg.warn { background:#fbefe6; color:var(--warn); }
+  .msg.bad { background:#fbe9e7; color:var(--bad); }
+  .role-delete { color:var(--bad); }
+  .role-staff, .role-store { color:var(--acc); font-weight:bold; }
+  .hidden { display:none; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px; }
+  details summary { cursor:pointer; color:var(--acc); }
+</style>
+</head>
+<body>
+<header>
+  <h1>売上データ 匿名化・実名もどしツール <span class="muted">(試作版)</span></h1>
+  <p>このファイルは、お使いのパソコンの中だけで動きます。データがインターネットに送られることはありません。</p>
+</header>
+<main>
+  <div class="tabs">
+    <button id="tabA" class="on">① 送る前に:匿名にする</button>
+    <button id="tabB">② 受け取ったら:実名にもどす</button>
+  </div>
+
+  <!-- ================= ① 匿名化 ================= -->
+  <div id="paneA">
+    <section class="card">
+      <h2><span class="step">1</span>売上CSVを入れる</h2>
+      <p class="muted">サロンボードから出した売上のCSVファイルを、下の枠にドラッグするか、枠をクリックして選んでください。1か月分が複数のファイルに分かれている場合は、全部まとめて置いてください。</p>
+      <div class="drop" id="dropA">ここにCSVファイルを置く(クリックでも選べます)</div>
+      <input type="file" id="fileA" accept=".csv,text/csv" multiple class="hidden">
+      <div id="loadMsgA"></div>
+    </section>
+
+    <section class="card hidden" id="colCard">
+      <h2><span class="step">2</span>列ごとの扱いを確認する</h2>
+      <p class="muted">列の名前から自動で選んであります。前回の設定は覚えています。おかしいところだけ直してください。<br>
+      「削除」の列は送るファイルから消えます。「スタッフ→記号」「店舗→記号」の列は S01・店A のような記号に置きかわります。</p>
+      <div class="scroll"><table id="colTable"></table></div>
+    </section>
+
+    <section class="card hidden" id="outCard">
+      <h2><span class="step">3</span>匿名化したファイルを保存して送る</h2>
+      <div id="storeBox" class="hidden" style="margin-bottom:10px">
+        <div>店舗が複数あって、CSVが店舗ごとに分かれている場合だけ、店舗名を入力してください(任意):</div>
+        <div id="storeInputs"></div>
+        <div class="muted">入力すると、送るファイルに「店舗」列が足され、店A・店Bのような記号で入ります。店舗名そのものは送られません。</div>
+      </div>
+      <div id="checkMsg"></div>
+      <details><summary>送るファイルの中身を見る(先頭10行)</summary><div class="scroll" style="margin-top:8px"><table id="previewTable"></table></div></details>
+      <div class="row">
+        <button class="btn" id="saveAnon">匿名化したCSVを保存する</button>
+        <span class="muted">保存したファイル(名前の最後が「_匿名化」)だけを送ってください。元のCSVは送らないでください。</span>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= ② 実名にもどす ================= -->
+  <div id="paneB" class="hidden">
+    <section class="card">
+      <h2><span class="step">1</span>受け取った請求書・明細を入れる</h2>
+      <p class="muted">届いたファイルを下の枠に置いてください。ZIPのままでも、Excel・HTML・CSVでも置けます。複数まとめて置けます。<br>
+      このパソコンに保存されている対応表を使って、S01・店A などの記号を実名にもどします。</p>
+      <div class="drop" id="dropB">ここにファイルを置く(クリックでも選べます)</div>
+      <input type="file" id="fileB" accept=".zip,.xlsx,.csv,.html,.htm,.txt" multiple class="hidden">
+      <div id="restoreMsg"></div>
+      <div id="restoreList"></div>
+    </section>
+  </div>
+
+  <!-- ================= 対応表 ================= -->
+  <section class="card">
+    <h2>対応表とスタッフの住所・登録番号</h2>
+    <p class="muted">対応表はこのパソコンのブラウザの中にだけ保存されます。外には送られません。<br>
+    同じ人には毎月同じ記号がつきます。ブラウザの履歴を消すと対応表も消えるので、月に1回「控えを保存」しておくと安心です。<br>
+    「源氏名」はサロンボード上の名前です。請求書には「本名」が入ります。請求書の宛名と、スタッフの本名・住所・インボイス登録番号・振込先を入れておくと、実名にもどすときに請求書へ自動で入ります(入力した内容はすぐ保存されます)。</p>
+    <div class="row" style="margin:0 0 8px"><label>請求書の宛名(会社名・店名):<input id="salonName" type="text" style="font-size:14px;padding:4px;width:18em" placeholder="例:株式会社○○"></label></div>
+    <div id="mapSummary"></div>
+    <details id="mapDetails"><summary>対応表を見る・本名や住所を入力する</summary><div class="scroll" style="margin-top:8px"><table id="mapTable"></table></div>
+      <div style="margin-top:10px"><b style="font-size:14px">源氏名をまとめる</b>
+      <p class="muted" style="margin:2px 0">1人が複数の源氏名を使っている場合や、源氏名を変えた場合に、同じ人(同じ記号)としてまとめます。</p>
+      <div class="row" style="margin-top:4px"><select id="mergeName"></select> を <select id="mergeTo"></select> と同じ人にする <button class="btn sub" id="mergeBtn">まとめる</button></div>
+      <div id="mergeMsg"></div></div></details>
+    <div class="row">
+      <button class="btn sub" id="mapExport">対応表の控えを保存</button>
+      <button class="btn sub" id="mapImportBtn">控えから読みこむ</button>
+      <input type="file" id="mapImport" accept=".csv" class="hidden">
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+/* ---- 最小限のZIP読み書き(Excelファイル=xlsxもZIPの一種) ---- */
+const ZIP = (() => {
+  const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  function crc32(b) { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC_T[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+  const enc = new TextEncoder();
+  // files: [{name, data(Uint8Array|string)}] → Uint8Array(無圧縮で保存)
+  function build(files) {
+    const parts = [], central = []; let off = 0;
+    const d = new Date(), dt = ((d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate()), tm = (d.getHours() << 11 | d.getMinutes() << 5 | (d.getSeconds() >> 1));
+    for (const f of files) {
+      const name = enc.encode(f.name), data = typeof f.data === "string" ? enc.encode(f.data) : f.data, crc = crc32(data);
+      const h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, tm, true); h.setUint16(12, dt, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true);
+      h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+      parts.push(new Uint8Array(h.buffer), name, data);
+      const c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+      c.setUint16(12, tm, true); c.setUint16(14, dt, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true);
+      c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      central.push(new Uint8Array(c.buffer), name);
+      off += 30 + name.length + data.length;
+    }
+    const cdSize = central.reduce((a, b) => a + b.length, 0);
+    const e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cdSize, true); e.setUint32(16, off, true);
+    const all = [...parts, ...central, new Uint8Array(e.buffer)], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0));
+    let p = 0; for (const a of all) { out.set(a, p); p += a.length; }
+    return out;
+  }
+  async function inflate(b) {
+    const s = new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(s).arrayBuffer());
+  }
+  // Uint8Array → [{name, data}]
+  async function read(buf) {
+    const v = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+    let e = buf.length - 22; while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+    if (e < 0) throw new Error("ZIPではありません");
+    const n = v.getUint16(e + 10, true); let p = v.getUint32(e + 16, true); const out = [];
+    for (let i = 0; i < n; i++) {
+      const method = v.getUint16(p + 10, true), csize = v.getUint32(p + 20, true), nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), lo = v.getUint32(p + 42, true), flags = v.getUint16(p + 8, true);
+      const nameBytes = buf.subarray(p + 46, p + 46 + nl);
+      const name = (flags & 0x0800) ? new TextDecoder().decode(nameBytes) : (() => { try { return new TextDecoder("utf-8", { fatal: true }).decode(nameBytes); } catch (_) { return new TextDecoder("shift_jis").decode(nameBytes); } })();
+      const ds = lo + 30 + v.getUint16(lo + 26, true) + v.getUint16(lo + 28, true), raw = buf.subarray(ds, ds + csize);
+      if (!name.endsWith("/")) out.push({ name, data: method === 0 ? raw.slice() : method === 8 ? await inflate(raw) : null });
+      p += 46 + nl + xl + cl;
+    }
+    return out;
+  }
+  return { build, read, crc32 };
+})();
+
+/* ---------------- 共通 ---------------- */
+const $ = id => document.getElementById(id);
+const STORE_KEY = "anon_tool_v1";
+
+function loadState() {
+  try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.map) { s.extra = s.extra || {}; s.alias = s.alias || {}; return s; } } catch (e) {}
+  return { map: { staff: {}, store: {} }, roles: {}, extra: {}, alias: {} }; // extra: { "S01": { addr: 住所, reg: 登録番号 } }
+}
+function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
+let state = loadState();
+
+function decode(buf) {
+  // UTF-8 として読めなければ Shift_JIS(サロンボードなど日本のシステムのCSVに多い)として読む
+  try { return new TextDecoder("utf-8", { fatal: true }).decode(buf).replace(/^﻿/, ""); }
+  catch (e) { return new TextDecoder("shift_jis").decode(buf); }
+}
+
+function parseCSV(text) {
+  const rows = []; let row = [], cell = "", i = 0, q = false;
+  while (i < text.length) {
+    const c = text[i];
+    if (q) {
+      if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; }
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += c;
+    i++;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(r => !(r.length === 1 && r[0] === ""));
+}
+function toCSV(rows) {
+  return "﻿" + rows.map(r => r.map(v => /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v).join(",")).join("\r\n") + "\r\n";
+}
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type: type || "text/csv;charset=utf-8" }));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const norm = s => String(s).replace(/[　\s]+/g, " ").trim();
+function baseName(n) { return n.replace(/\.[^.]+$/, ""); }
+function setupDrop(dropId, inputId, handler) {
+  const d = $(dropId), inp = $(inputId);
+  d.onclick = () => inp.click();
+  inp.onchange = () => { if (inp.files.length) handler([...inp.files]); inp.value = ""; };
+  d.ondragover = e => { e.preventDefault(); d.classList.add("hover"); };
+  d.ondragleave = () => d.classList.remove("hover");
+  d.ondrop = e => { e.preventDefault(); d.classList.remove("hover"); if (e.dataTransfer.files.length) handler([...e.dataTransfer.files]); };
+}
+$("tabA").onclick = () => { $("tabA").classList.add("on"); $("tabB").classList.remove("on"); $("paneA").classList.remove("hidden"); $("paneB").classList.add("hidden"); };
+$("tabB").onclick = () => { $("tabB").classList.add("on"); $("tabA").classList.remove("on"); $("paneB").classList.remove("hidden"); $("paneA").classList.add("hidden"); };
+
+/* ---------------- 記号の付け方 ---------------- */
+function storeLabel(n) { // 0→A, 25→Z, 26→AA
+  let s = ""; n++;
+  while (n > 0) { n--; s = String.fromCharCode(65 + (n % 26)) + s; n = Math.floor(n / 26); }
+  return "店" + s;
+}
+function getToken(map, kind, real) {
+  const m = map[kind]; real = norm(real);
+  if (!real) return "";
+  if (m[real]) return m[real];
+  // 次の番号 = 使われた記号のうち一番大きい番号+1(源氏名をまとめて欠番があっても重ならない)
+  const usedToks = new Set([...Object.values(m), ...Object.keys(state.alias || {})]);
+  let k = 0; const mk = i => kind === "staff" ? "S" + String(i + 1).padStart(2, "0") : storeLabel(i);
+  while (usedToks.has(mk(k))) k++;
+  const tok = mk(k);
+  m[real] = tok; return tok;
+}
+
+/* ---------------- 列の自動判定 ---------------- */
+const ROLES = { keep: "そのまま送る", staff: "スタッフ→記号", store: "店舗→記号", del: "削除" };
+function guessRole(name) {
+  const n = name.replace(/\s/g, "");
+  if (state.roles[n]) return state.roles[n];
+  if (/(スタッフ|担当|スタイリスト|セラピスト|施術者|指名者)/.test(n) && !/(区分|有無|フラグ|種別|料|ID|番号|コード)/i.test(n)) return "staff";
+  if (/(店舗名|店名|サロン名|^店舗$)/.test(n)) return "store";
+  if (/(お客様|顧客|氏名|名前|カナ|フリガナ|ふりがな|電話|TEL|携帯|メール|mail|住所|郵便|誕生|生年月日|年齢|性別|会員|カルテ|メモ|備考|コメント|要望)/i.test(n)) return "del";
+  return "keep";
+}
+
+/* ---------------- ① 匿名化 ---------------- */
+// 1か月分が複数のCSVに分かれていても、まとめて入れられる。同じ人には全ファイルで同じ記号が付く
+let cur = null; // { files:[{name, header, rows}], names:[列名], roles:{列名: 役割}, stores:{ファイル番号: 店舗名} }
+setupDrop("dropA", "fileA", async files => {
+  const list = [], bad = [];
+  for (const f of files) {
+    const rows = parseCSV(decode(await f.arrayBuffer()));
+    if (rows.length < 2) { bad.push(f.name); continue; }
+    list.push({ name: f.name, header: rows[0].map(h => h.trim()), rows: rows.slice(1) });
+  }
+  if (!list.length) { $("loadMsgA").innerHTML = '<div class="msg bad">CSVの中身が読み取れませんでした。サロンボードから出した売上CSVか確認してください。</div>'; return; }
+  const names = [...new Set(list.flatMap(f => f.header))];
+  cur = { files: list, names, roles: Object.fromEntries(names.map(n => [n, guessRole(n)])), stores: {} };
+  $("loadMsgA").innerHTML = `<div class="msg ok">${list.map(f => `「${esc(f.name)}」(${f.rows.length}行)`).join("、")}を読みこみました。</div>` +
+    (bad.length ? `<div class="msg bad">読めなかったファイル:${bad.map(esc).join("、")}</div>` : "");
+  renderCols(); $("colCard").classList.remove("hidden"); $("outCard").classList.remove("hidden");
+});
+
+function renderCols() {
+  const multi = cur.files.length > 1;
+  const sample = n => cur.files.flatMap(f => { const c = f.header.indexOf(n); return c < 0 ? [] : f.rows.slice(0, 3).map(r => r[c] || ""); }).filter(Boolean).slice(0, 3).join(" / ");
+  const where = n => cur.files.map((f, i) => f.header.includes(n) ? i + 1 : null).filter(Boolean).join(",");
+  let h = `<tr><th>列の名前</th>${multi ? "<th>ファイル</th>" : ""}<th>中身の例(このパソコンでだけ表示)</th><th>扱い</th></tr>`;
+  cur.names.forEach(n => {
+    const r = cur.roles[n];
+    h += `<tr><td>${esc(n)}</td>${multi ? `<td class="muted">${where(n)}</td>` : ""}<td class="muted">${esc(sample(n)).slice(0, 80)}</td><td><select data-n="${esc(n)}" class="role-${r}">` +
+      Object.entries(ROLES).map(([k, v]) => `<option value="${k}"${k === r ? " selected" : ""}>${v}</option>`).join("") + "</select></td></tr>";
+  });
+  $("colTable").innerHTML = h;
+  $("colTable").querySelectorAll("select").forEach(s => s.onchange = () => {
+    const n = s.dataset.n; cur.roles[n] = s.value; s.className = "role-" + s.value;
+    state.roles[n.replace(/\s/g, "")] = s.value; saveState(); buildOutput();
+  });
+  // 店舗名の入力欄(店舗の列がないファイルごと)
+  $("storeInputs").innerHTML = cur.files.map((f, i) => `<div class="row" style="margin-top:4px"><span class="muted">${multi ? (i + 1) + ".「" + esc(f.name) + "」" : "このCSV"}の店舗名:</span>` +
+    `<input type="text" data-i="${i}" value="${esc(cur.stores[i] || "")}" style="font-size:14px;padding:4px;width:12em" placeholder="例:本店"></div>`).join("");
+  $("storeInputs").querySelectorAll("input").forEach(inp => inp.oninput = () => { cur.stores[+inp.dataset.i] = inp.value; buildOutput(); });
+  buildOutput();
+}
+
+let outFiles = null, pendingMap = null;
+function buildOutput() {
+  pendingMap = JSON.parse(JSON.stringify(state.map)); // 保存ボタンを押すまで対応表は確定しない
+  const roleOf = n => cur.roles[n];
+  const anyStoreCol = cur.names.some(n => roleOf(n) === "store");
+  $("storeBox").classList.toggle("hidden", anyStoreCol);
+  const nStaff = new Set(), nStore = new Set(), leaks = new Set();
+  let selfBuy = 0;
+  // 1回目:全ファイルのスタッフ・店舗に記号を付ける(ファイルをまたいで同じ人は同じ記号)
+  outFiles = cur.files.map((f, fi) => {
+    const keep = f.header.map((n, c) => c).filter(c => roleOf(f.header[c]) !== "del");
+    const fileStore = anyStoreCol ? "" : norm(cur.stores[fi] || "");
+    const storeTok = fileStore ? getToken(pendingMap, "store", fileStore) : "";
+    if (fileStore) nStore.add(fileStore);
+    const rows = [(storeTok ? ["店舗"] : []).concat(keep.map(c => f.header[c]))];
+    for (const r of f.rows) rows.push((storeTok ? [storeTok] : []).concat(keep.map(c => {
+      const v = r[c] || "", role = roleOf(f.header[c]);
+      if (role === "staff") { if (norm(v)) nStaff.add(norm(v)); return getToken(pendingMap, "staff", v); }
+      if (role === "store") { if (norm(v)) nStore.add(norm(v)); return getToken(pendingMap, "store", v); }
+      return v;
+    })));
+    return { f, keep, storeTok, rows };
+  });
+  // 2回目:スタッフ本人の購入(お客様名がスタッフの名前と同じ行)に、そのスタッフの記号だけを付ける(名前は送らない)
+  const byName = {}; for (const [real, tok] of Object.entries(pendingMap.staff)) byName[real.replace(/\s/g, "")] = tok;
+  for (const [tok, ex] of Object.entries(state.extra)) if (/^S\d/.test(tok) && ex.real) byName[ex.real.replace(/\s/g, "")] = tok; // 本名でも照合
+  const hasStaffRole = cur.names.some(n => roleOf(n) === "staff");
+  for (const o of outFiles) {
+    const custCol = o.f.header.findIndex(h => /お客様名/.test(h) && !/カナ|フリガナ|ふりがな/.test(h));
+    if (custCol < 0 || !hasStaffRole) continue;
+    o.rows[0].push("スタッフ購入");
+    o.f.rows.forEach((r, i) => { const t = byName[norm(r[custCol] || "").replace(/\s/g, "")] || ""; if (t) selfBuy++; o.rows[i + 1].push(t); });
+  }
+  // 漏れチェック:そのまま送る列に、実名が混ざっていないか
+  const names = [...Object.keys(pendingMap.staff), ...Object.keys(pendingMap.store), ...Object.values(state.extra).map(e => norm(e.real || ""))].filter(n => n.length >= 2);
+  const names2 = names.flatMap(n => [n, ...n.split(" ").filter(p => p.length >= 2)]);
+  for (const o of outFiles) o.keep.forEach((c, k) => {
+    const n = o.f.header[c]; if (roleOf(n) !== "keep") return;
+    for (const r of o.rows.slice(1)) { const v = norm(r[k + (o.storeTok ? 1 : 0)]); if (v && names2.some(x => v.includes(x))) { leaks.add(n); break; } }
+  });
+  let m = "";
+  if (leaks.size) m += `<div class="msg bad">「${[...leaks].map(esc).join("」「")}」の列に、スタッフ名か店舗名らしき文字が残っています。この列を「削除」か「記号」にしてください。</div>`;
+  if (!hasStaffRole) m += '<div class="msg warn">「スタッフ→記号」の列がありません。担当スタッフの列を選んでください(歩合計算に必要です)。</div>';
+  const delCount = cur.names.filter(n => roleOf(n) === "del").length;
+  if (!m) m = `<div class="msg ok">確認OK。${cur.files.length > 1 ? cur.files.length + "ファイルで" : ""}スタッフ${nStaff.size}名・店舗${nStore.size}件を記号にし、${delCount}種類の列を削除します。</div>`;
+  if (selfBuy) m += `<div class="msg ok">お客様名がスタッフと同じ行(スタッフ本人の購入)が${selfBuy}件ありました。「スタッフ購入」の列に記号だけを付けて送ります。</div>`;
+  $("checkMsg").innerHTML = m;
+  $("saveAnon").disabled = leaks.size > 0;
+  $("saveAnon").textContent = cur.files.length > 1 ? `匿名化した${cur.files.length}ファイルをまとめて保存する(ZIP)` : "匿名化したCSVを保存する";
+  renderMap();
+  $("previewTable").innerHTML = outFiles[0].rows.slice(0, 11).map((r, i) => "<tr>" + r.map(v => (i ? "<td>" : "<th>") + esc(v) + (i ? "</td>" : "</th>")).join("") + "</tr>").join("");
+}
+$("saveAnon").onclick = () => {
+  state.map = pendingMap; saveState(); renderMap(); // ここで対応表を確定してこのパソコンに保存
+  if (outFiles.length === 1) return download(baseName(cur.files[0].name) + "_匿名化.csv", toCSV(outFiles[0].rows));
+  const zipFiles = outFiles.map(o => ({ name: baseName(o.f.name) + "_匿名化.csv", data: new TextEncoder().encode(toCSV(o.rows)) }));
+  const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+  download("売上_" + ymd + "_匿名化.zip", ZIP.build(zipFiles), "application/zip");
+};
+
+/* ---------------- ② 実名にもどす ---------------- */
+// 記号 → もどす名前。スタッフは本名(登録がなければ源氏名で代用し、知らせる)
+const genjiOf = tok => Object.entries(state.map.staff).filter(([, t]) => t === tok).map(([n]) => n);
+function reverseMap() {
+  const rev = {}; rev._fallback = new Set();
+  for (const [real, tok] of Object.entries(state.map.store)) rev[tok] = real;
+  for (const tok of new Set(Object.values(state.map.staff))) {
+    const honmyo = ((state.extra[tok] || {}).real || "").trim();
+    if (honmyo) rev[tok] = honmyo; else { rev[tok] = genjiOf(tok)[0]; rev._fallback.add(tok); }
+  }
+  for (const [old, to] of Object.entries(state.alias)) if (rev[to] !== undefined && rev[old] === undefined) { rev[old] = rev[to]; if (rev._fallback.has(to)) rev._fallback.add(old); }
+  return rev;
+}
+// S01 や 店A を、前後に英数字が続かないときだけ置きかえる(S010 や 店AB を誤って置きかえない)
+const TOKEN_RE = /(?<![A-Za-z0-9])(S\d{2,3}|店[A-Z]{1,2})(?![A-Za-z0-9])/g;
+// 請求書の差し込み欄 {{宛名}} {{S01:住所}} {{S01:登録番号}} {{S01:振込先}}
+const FIELD_RE = /\{\{(?:(S\d{2,3}):)?(住所|登録番号|振込先|宛名|源氏名|本名)\}\}/g;
+const FIELD_KEY = { 住所: "addr", 登録番号: "reg", 振込先: "bank" };
+function restoreText(text, rev, isHtml, stat) {
+  text = text.replace(FIELD_RE, (_, tok, field) => {
+    if (field === "源氏名" && tok) { const t2 = state.alias[tok] || tok, g = genjiOf(t2).join("・"); stat.count++; return isHtml ? esc(g) : g; }
+    const t3 = tok ? (state.alias[tok] || tok) : tok;
+    const v = (field === "宛名" ? ((state.extra._salon || {}).name || "") : field === "本名" ? (rev[tok] || "") : t3 ? ((state.extra[t3] || {})[FIELD_KEY[field]] || "") : "").trim();
+    if (!v) { stat.missing.add(field === "宛名" ? "請求書の宛名" : (rev[tok] || tok) + "の" + field); return ""; }
+    stat.count++; return isHtml ? esc(v).replace(/\n/g, "<br>") : v;
+  });
+  return text.replace(TOKEN_RE, t => {
+    if (rev[t] === undefined) { stat.unknown.add(t); return t; }
+    if (rev._fallback && rev._fallback.has(t)) stat.missing.add(rev[t] + "の本名(源氏名のまま入れました)");
+    stat.count++; return isHtml ? esc(rev[t]) : rev[t];
+  });
+}
+const enc8 = new TextEncoder(), dec8 = new TextDecoder();
+function restoredName(name, rev, stat) {
+  let n = restoreText(name, rev, false, { count: 0, unknown: stat.unknown, missing: new Set() });
+  if (/_匿名化(\.[^.]+)?$/.test(n)) return n.replace(/_匿名化(\.[^.]+)?$/, "_実名$1");
+  return n.replace(/(\.[^.]+)?$/, m => "_実名" + m);
+}
+// 1つのファイルを実名にもどす。ZIP(xlsxを含む)は中身を1つずつもどして作り直す
+async function restoreFile(name, bytes, rev, stat, htmls) {
+  const ext = (name.match(/\.([^.\/]+)$/) || [, ""])[1].toLowerCase();
+  if (ext === "csv") return enc8.encode(toCSV(parseCSV(decode(bytes)).map(r => r.map(v => restoreText(v, rev, false, stat)))));
+  if (ext === "html" || ext === "htm" || ext === "txt") {
+    const out = restoreText(decode(bytes), rev, ext !== "txt", stat);
+    if (ext !== "txt") htmls.push({ name: restoredName(name.split("/").pop(), rev, stat), html: out });
+    return enc8.encode(out);
+  }
+  if (ext === "xlsx") {
+    const entries = await ZIP.read(bytes);
+    for (const e of entries) if (/^(xl\/worksheets\/[^\/]+|xl\/sharedStrings|docProps\/[^\/]+)\.xml$/.test(e.name)) e.data = enc8.encode(dec8.decode(e.data).replace(/(<(?:t|dc:title)(?:\s[^>]*)?>)([^<]*)(<\/(?:t|dc:title)>)/g, (_, o, t, c) => o + restoreText(t, rev, true, stat) + c)); // 文字の部分だけ(セル番地 S10 などは触らない)
+    return ZIP.build(entries);
+  }
+  if (ext === "zip") {
+    const entries = await ZIP.read(bytes), out = [];
+    for (const e of entries) {
+      if (/(^|\/)(__MACOSX\/|\.DS_Store$)/.test(e.name)) continue;
+      out.push({ name: restoredName(e.name, rev, stat), data: await restoreFile(e.name, e.data, rev, stat, htmls) });
+    }
+    return ZIP.build(out);
+  }
+  stat.skipped.add(name); return bytes;
+}
+// 印刷画面を開く(印刷先で「PDFに保存」を選ぶとPDFになる。パソコンの外には出ない)
+function openPrint(html) {
+  html = html.replace(/<\/body>/i, '<script>window.onload=()=>setTimeout(()=>print(),300)<\/script></body>');
+  window.open(URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" })), "_blank");
+}
+// 複数の請求書HTMLを、1人1ページの1つの文書にまとめる
+function combineHtml(list) {
+  const style = (list[0].match(/<style[^>]*>[\s\S]*?<\/style>/i) || [""])[0];
+  const bodies = list.map(h => (h.match(/<body[^>]*>([\s\S]*)<\/body>/i) || [, h])[1]);
+  return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>請求書(まとめて印刷)</title>${style}<style>.pg{break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}</style></head><body>` +
+    bodies.map(b => `<div class="pg">${b}</div>`).join("") + "</body></html>";
+}
+setupDrop("dropB", "fileB", async files => {
+  const rev = reverseMap();
+  if (!Object.keys(rev).length) { $("restoreMsg").innerHTML = '<div class="msg bad">このパソコンに対応表がありません。匿名化したのと同じパソコン・同じブラウザで開くか、「控えから読みこむ」で対応表を入れてください。</div>'; return; }
+  $("restoreMsg").innerHTML = ""; $("restoreList").innerHTML = "";
+  for (const f of files) {
+    const stat = { count: 0, unknown: new Set(), missing: new Set(), skipped: new Set() }, htmls = [];
+    const div = document.createElement("div");
+    let out;
+    try { out = await restoreFile(f.name, new Uint8Array(await f.arrayBuffer()), rev, stat, htmls); }
+    catch (e) { div.className = "msg bad"; div.textContent = `「${f.name}」を読めませんでした。届いたファイルをそのまま置いてください。`; $("restoreList").appendChild(div); continue; }
+    const name = restoredName(f.name, rev, stat);
+    div.className = "msg " + (stat.unknown.size || stat.missing.size ? "warn" : "ok");
+    div.innerHTML = `「${esc(f.name)}」:${stat.count}か所を実名にもどしました。` +
+      (stat.unknown.size ? `<br>対応表にない記号がありました:${[...stat.unknown].map(esc).join("、")}(控えから対応表を読みこむと直る場合があります)` : "") +
+      (stat.missing.size ? `<br>未入力の項目:${[...stat.missing].map(esc).join("、")}(下の対応表で入力してから、もう一度ファイルを置いてください)` : "");
+    const row = document.createElement("div"); row.className = "row";
+    const b = document.createElement("button"); b.className = "btn"; b.textContent = "保存する(" + name + ")";
+    b.onclick = () => download(name, out, "application/octet-stream"); row.appendChild(b);
+    div.appendChild(row);
+    if (htmls.length) {
+      const pr = document.createElement("div"); pr.className = "row";
+      pr.insertAdjacentHTML("beforeend", '<span class="muted">印刷・PDF保存:</span>');
+      const invs = htmls.filter(h => /請求書/.test(h.name));
+      if (invs.length > 1) {
+        const all = document.createElement("button"); all.className = "btn"; all.textContent = `請求書 ${invs.length}名分をまとめて印刷・PDF保存`;
+        all.onclick = () => openPrint(combineHtml(invs.map(h => h.html))); pr.appendChild(all);
+      }
+      for (const h of htmls) {
+        const p = document.createElement("button"); p.className = "btn sub"; p.textContent = h.name.replace(/\.html?$/, "");
+        p.onclick = () => openPrint(h.html); pr.appendChild(p);
+      }
+      div.appendChild(pr);
+    }
+    $("restoreList").appendChild(div);
+  }
+});
+
+/* ---------------- 対応表 ---------------- */
+function renderMap() {
+  const toks = [...new Set(Object.values(state.map.staff))].sort(), nt = Object.keys(state.map.store).length;
+  $("mapSummary").innerHTML = `<p>このパソコンに保存中:スタッフ ${toks.length}名、店舗 ${nt}件</p>`;
+  let h = "<tr><th>区分</th><th>記号</th><th>源氏名(サロンボード上)</th><th>本名(請求書用)</th><th>住所</th><th>インボイス登録番号</th><th>振込先</th></tr>";
+  for (const tok of toks) {
+    const ex = state.extra[tok] || {};
+    h += `<tr><td>スタッフ</td><td>${esc(tok)}</td><td>${genjiOf(tok).map(esc).join("<br>")}</td>` +
+      `<td><input data-t="${esc(tok)}" data-f="real" value="${esc(ex.real || "")}" style="width:9em" placeholder="例:山田 花子"></td>` +
+      `<td><input data-t="${esc(tok)}" data-f="addr" value="${esc(ex.addr || "")}" style="width:16em" placeholder="例:東京都○○区…"></td>` +
+      `<td><input data-t="${esc(tok)}" data-f="reg" value="${esc(ex.reg || "")}" style="width:10em" placeholder="例:T1234567890123"><div class="regmsg muted"></div></td>` +
+      `<td><input data-t="${esc(tok)}" data-f="bank" value="${esc(ex.bank || "")}" style="width:14em" placeholder="例:○○銀行 △△支店 普通 1234567"></td></tr>`;
+  }
+  for (const [real, tok] of Object.entries(state.map.store)) h += `<tr><td>店舗</td><td>${esc(tok)}</td><td>${esc(real)}</td><td></td><td></td><td></td><td></td></tr>`;
+  $("mapTable").innerHTML = h;
+  $("salonName").value = (state.extra._salon || {}).name || "";
+  $("mapTable").querySelectorAll("input").forEach(inp => {
+    const check = () => { if (inp.dataset.f === "reg") { const v = inp.value.trim(); inp.nextElementSibling.textContent = v && !/^T\d{13}$/.test(v) ? "「T」と数字13桁の形になっていません" : ""; } };
+    check();
+    inp.oninput = () => { const t = inp.dataset.t; state.extra[t] = state.extra[t] || {}; state.extra[t][inp.dataset.f] = inp.value.trim(); saveState(); check(); };
+  });
+  // 源氏名をまとめる:今読みこんでいるCSVの新しい源氏名も選べる
+  const allNames = Object.entries(Object.assign({}, pendingMap ? pendingMap.staff : {}, state.map.staff));
+  $("mergeName").innerHTML = allNames.map(([n, t]) => `<option value="${esc(n)}">${esc(n)}(いま ${esc(t)})</option>`).join("");
+  $("mergeTo").innerHTML = toks.map(t => `<option>${esc(t)}</option>`).join("") ;
+}
+$("mergeBtn").onclick = () => {
+  const name = $("mergeName").value, to = $("mergeTo").value; if (!name || !to) return;
+  const saved = state.map.staff[name], from = saved || (pendingMap && pendingMap.staff[name]);
+  if (from === to) { $("mergeMsg").innerHTML = '<div class="msg warn">すでに同じ記号です。</div>'; return; }
+  state.map.staff[name] = to;
+  if (saved && !Object.values(state.map.staff).includes(saved)) {
+    // 使われなくなった記号は、前に送ったファイルでも戻せるよう、まとめ先の別名として残す
+    state.alias[from] = to;
+    const a = state.extra[from] || {}, b = state.extra[to] = state.extra[to] || {};
+    for (const k of ["real", "addr", "reg", "bank"]) if (!b[k] && a[k]) b[k] = a[k];
+    delete state.extra[from];
+  }
+  saveState(); renderMap(); if (cur) buildOutput();
+  $("mergeMsg").innerHTML = `<div class="msg ok">「${esc(name)}」を ${esc(to)} にまとめました。${saved ? `前の記号 ${esc(saved)} の付いたファイルも ${esc(to)} の人として戻せます。` : ""}</div>`;
+};
+$("mapExport").onclick = () => {
+  const rows = [["区分", "記号", "源氏名", "本名", "住所", "インボイス登録番号", "振込先"]];
+  rows.push(["宛名", "", (state.extra._salon || {}).name || "", "", "", "", ""]);
+  for (const [name, tok] of Object.entries(state.map.staff)) { const ex = state.extra[tok] || {}; rows.push(["スタッフ", tok, name, ex.real || "", ex.addr || "", ex.reg || "", ex.bank || ""]); }
+  for (const [name, tok] of Object.entries(state.map.store)) rows.push(["店舗", tok, name, "", "", "", ""]);
+  for (const [old, to] of Object.entries(state.alias)) rows.push(["まとめた記号", old, to, "", "", "", ""]);
+  const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
+  download("対応表_控え_" + ymd + "_外に出さない.csv", toCSV(rows));
+};
+$("mapImportBtn").onclick = () => $("mapImport").click();
+$("mapImport").onchange = async () => {
+  const f = $("mapImport").files[0]; if (!f) return; $("mapImport").value = "";
+  const all = parseCSV(decode(await f.arrayBuffer())), head = all[0].map(h => h.trim());
+  const col = (...ns) => head.findIndex(h => ns.includes(h)); // 列名で読む(古い控えの形にも対応)
+  const iL = col("区分"), iT = col("記号"), iN = col("源氏名", "実名"), iR = col("本名"), iA = col("住所"), iG = col("インボイス登録番号"), iB = col("振込先");
+  const g = (r, i) => i < 0 ? "" : (r[i] || "").trim();
+  let n = 0, conflict = [];
+  for (const r of all.slice(1)) {
+    const label = g(r, iL), tok = g(r, iT), name = g(r, iN);
+    if (label === "宛名") { if (name) state.extra._salon = { name }; continue; }
+    if (label === "まとめた記号") { if (tok && name) state.alias[tok] = name; continue; }
+    const kind = label === "スタッフ" ? "staff" : label === "店舗" ? "store" : null;
+    if (!kind || !tok || !name) continue;
+    const nn = norm(name);
+    if (kind === "store" && Object.entries(state.map.store).some(([rr, t]) => t === tok && rr !== nn)) { conflict.push(tok); continue; }
+    state.map[kind][nn] = tok; n++;
+    if (kind === "staff") { const ex = state.extra[tok] = state.extra[tok] || {}; for (const [k, i] of [["real", iR], ["addr", iA], ["reg", iG], ["bank", iB]]) if (g(r, i)) ex[k] = g(r, i); }
+  }
+  saveState(); renderMap();
+  $("mapSummary").insertAdjacentHTML("beforeend", `<div class="msg ${conflict.length ? "warn" : "ok"}">控えから${n}件を読みこみました。` +
+    (conflict.length ? `記号が重なったため読みこまなかったもの:${conflict.map(esc).join("、")}` : "") + "</div>");
+};
+$("salonName").oninput = () => { state.extra._salon = { name: $("salonName").value.trim() }; saveState(); };
+renderMap();
+</script>
+</body>
+</html>
