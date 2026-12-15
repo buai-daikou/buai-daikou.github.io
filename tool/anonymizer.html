@@ -39,6 +39,8 @@
   .role-delete { color:var(--bad); }
   .role-staff, .role-store { color:var(--acc); font-weight:bold; }
   .hidden { display:none; }
+  #allowTable td, #allowTable th { white-space:nowrap; padding:4px 6px; vertical-align:middle; }
+  #allowTable input { font-size:14px; padding:3px; }
   .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:10px; }
   details summary { cursor:pointer; color:var(--acc); }
 </style>
@@ -58,7 +60,8 @@
   <div id="paneA">
     <section class="card">
       <h2><span class="step">1</span>売上CSVを入れる</h2>
-      <p class="muted">サロンボードから出した売上のCSVファイルを、下の枠にドラッグするか、枠をクリックして選んでください。1か月分が複数のファイルに分かれている場合は、全部まとめて置いてください。</p>
+      <p class="muted">サロンボードから出した売上のCSVファイルを、下の枠にドラッグするか、枠をクリックして選んでください。手当・回数を表計算で作っている場合は、そのCSV(1列目が名前)も一緒に置けます。1か月分が複数のファイルに分かれている場合は、全部まとめて置いてください。<br>
+      <b>2回目からは、前回保存した「【送らない】対応表」のファイルも一緒に置いてください。</b>同じスタッフさんに毎回同じ記号が付きます。</p>
       <div class="drop" id="dropA">ここにCSVファイルを置く(クリックでも選べます)</div>
       <input type="file" id="fileA" accept=".csv,text/csv" multiple class="hidden">
       <div id="loadMsgA"></div>
@@ -71,8 +74,43 @@
       <div class="scroll"><table id="colTable"></table></div>
     </section>
 
+    <section class="card hidden" id="setCard">
+      <h2><span class="step">3</span>請求書に入れる名前を確認する</h2>
+      <p class="muted">ここで入れた内容は、送るファイルには入りません。お店で保管する対応表に記録され、実名にもどすときに請求書へ入ります。前回入れた内容は引き継がれます。</p>
+    <h3 style="font-size:15px;margin:10px 0 4px">請求書の宛名</h3>
+    <div class="row" style="margin:0"><input id="salonName" type="text" style="font-size:14px;padding:4px;width:18em" placeholder="例:株式会社○○ / 山田 太郎"> <select id="salonHon" style="font-size:14px;padding:4px"><option value="御中">御中(会社・お店あて)</option><option value="様">様(個人あて)</option></select></div>
+    <div id="mapSummary"></div>
+    <h3 style="font-size:15px;margin:14px 0 4px">源氏名の人の本名(いなければ何もしない)</h3>
+    <p class="muted" style="margin:2px 0">源氏名を使っている人だけ追加してください。それ以外の人は、サロンボードの名前のまま請求書に入ります。</p>
+    <div id="realList"></div>
+    <div class="row"><select id="realWho"></select> の本名は <input id="realVal" type="text" style="font-size:14px;padding:4px;width:10em" placeholder="例:山田 花子"> <button class="btn sub" id="realAdd">追加</button></div>
+    <h3 style="font-size:15px;margin:14px 0 4px">インボイス登録番号(登録している人がいなければ何もしない)</h3>
+    <p class="muted" style="margin:2px 0">登録している人だけ追加してください。</p>
+    <div id="regList"></div>
+    <div class="row"><select id="regWho"></select> の登録番号は <input id="regVal" type="text" style="font-size:14px;padding:4px;width:11em" placeholder="T1234567890123"> <button class="btn sub" id="regAdd">追加</button></div>
+    <div id="regErr"></div>
+    <h3 style="font-size:15px;margin:14px 0 4px">請求書に住所を書く人(書かなければ何もしない)</h3>
+    <p class="muted" style="margin:2px 0">住所は請求書に書かなくても大丈夫です。書きたい人だけ追加してください。</p>
+    <div id="addrList"></div>
+    <div class="row"><select id="addrWho"></select> の住所は <input id="addrVal" type="text" style="font-size:14px;padding:4px;width:20em" placeholder="例:東京都○○区…"> <button class="btn sub" id="addrAdd">追加</button></div>
+    <h3 style="font-size:15px;margin:14px 0 4px">請求書に振込先を書く人(書かなければ何もしない)</h3>
+    <p class="muted" style="margin:2px 0">振込先も書かなくて大丈夫です。請求書や支払明細書に載せたい人だけ追加してください。</p>
+    <div id="bankList"></div>
+    <div class="row"><select id="bankWho"></select> の振込先は <input id="bankVal" type="text" style="font-size:14px;padding:4px;width:22em" placeholder="例:○○銀行 △△支店 普通 1234567 ヤマダ ハナコ"> <button class="btn sub" id="bankAdd">追加</button></div>
+    <details style="margin-top:8px"><summary>源氏名を変えた人・複数の源氏名がある人をまとめる</summary>
+      <div class="row" style="margin-top:4px"><select id="mergeName"></select> を <select id="mergeTo"></select> と同じ人にする <button class="btn sub" id="mergeBtn">まとめる</button></div>
+      <div id="mergeMsg"></div></details>
+    </section>
+
+    <section class="card hidden" id="allowCard">
+      <h2><span class="step">4</span>今月の手当・回数を入れる</h2>
+      <p class="muted">売上のデータにない、出勤日数や回数、金額を入れてください。単価は入れなくて大丈夫です(こちらで計算します)。ない人は空欄のままにします。<br>送るときは、スタッフの名前は記号(名前の横の S01 など)に置きかわります。備考にお客様の名前は書かないでください。</p>
+      <div class="scroll"><table id="allowTable"></table></div>
+      <div id="allowMsg"></div>
+    </section>
+
     <section class="card hidden" id="outCard">
-      <h2><span class="step">3</span>匿名化したファイルを保存して送る</h2>
+      <h2><span class="step" id="outStep">4</span>保存する</h2>
       <div id="storeBox" class="hidden" style="margin-bottom:10px">
         <div>店舗が複数あって、CSVが店舗ごとに分かれている場合だけ、店舗名を入力してください(任意):</div>
         <div id="storeInputs"></div>
@@ -81,8 +119,13 @@
       <div id="checkMsg"></div>
       <details><summary>送るファイルの中身を見る(先頭10行)</summary><div class="scroll" style="margin-top:8px"><table id="previewTable"></table></div></details>
       <div class="row">
-        <button class="btn" id="saveAnon">匿名化したCSVを保存する</button>
-        <span class="muted">保存したファイル(名前の最後が「_匿名化」)だけを送ってください。元のCSVは送らないでください。</span>
+        <button class="btn" id="saveAnon">送るファイルを保存する</button>
+      </div>
+      <div id="afterSave" class="hidden" style="margin-top:12px;padding:12px;border:2px solid #e0a800;border-radius:8px;background:#fff8e1">
+        <b>続けて、こちらも保存してください(送らずに、お店で保管するファイルです)。</b><br>
+        <span class="muted">どの記号がどのスタッフさんかの記録です。実名にもどすときと、来月の匿名化のときに、売上CSVと一緒に置きます。Googleドライブなどに置くと、別のパソコンでも使えます。</span>
+        <div class="row" style="margin-top:8px"><button class="btn" id="saveMapAfter">【送らない】対応表を保存する</button></div>
+        <div id="afterSaveMsg"></div>
       </div>
     </section>
   </div>
@@ -91,8 +134,8 @@
   <div id="paneB" class="hidden">
     <section class="card">
       <h2><span class="step">1</span>受け取った請求書・明細を入れる</h2>
-      <p class="muted">届いたファイルを下の枠に置いてください。ZIPのままでも、Excel・HTML・CSVでも置けます。複数まとめて置けます。<br>
-      このパソコンに保存されている対応表を使って、S01・店A などの記号を実名にもどします。</p>
+      <p class="muted">届いたファイルと、お店で保管している「【送らない】対応表」のファイルを、一緒に下の枠に置いてください。ZIPのままでも、Excel・HTML・CSVでも置けます。<br>
+      対応表を使って、S01・店A などの記号を実名にもどします。前回と同じパソコン・ブラウザなら、対応表は置かなくても使えます。</p>
       <div class="drop" id="dropB">ここにファイルを置く(クリックでも選べます)</div>
       <input type="file" id="fileB" accept=".zip,.xlsx,.csv,.html,.htm,.txt" multiple class="hidden">
       <div id="restoreMsg"></div>
@@ -100,25 +143,6 @@
     </section>
   </div>
 
-  <!-- ================= 対応表 ================= -->
-  <section class="card">
-    <h2>対応表とスタッフの住所・登録番号</h2>
-    <p class="muted">対応表はこのパソコンのブラウザの中にだけ保存されます。外には送られません。<br>
-    同じ人には毎月同じ記号がつきます。ブラウザの履歴を消すと対応表も消えるので、月に1回「控えを保存」しておくと安心です。<br>
-    「源氏名」はサロンボード上の名前です。請求書には「本名」が入ります。請求書の宛名と、スタッフの本名・住所・インボイス登録番号・振込先を入れておくと、実名にもどすときに請求書へ自動で入ります(入力した内容はすぐ保存されます)。</p>
-    <div class="row" style="margin:0 0 8px"><label>請求書の宛名(会社名・店名):<input id="salonName" type="text" style="font-size:14px;padding:4px;width:18em" placeholder="例:株式会社○○"></label></div>
-    <div id="mapSummary"></div>
-    <details id="mapDetails"><summary>対応表を見る・本名や住所を入力する</summary><div class="scroll" style="margin-top:8px"><table id="mapTable"></table></div>
-      <div style="margin-top:10px"><b style="font-size:14px">源氏名をまとめる</b>
-      <p class="muted" style="margin:2px 0">1人が複数の源氏名を使っている場合や、源氏名を変えた場合に、同じ人(同じ記号)としてまとめます。</p>
-      <div class="row" style="margin-top:4px"><select id="mergeName"></select> を <select id="mergeTo"></select> と同じ人にする <button class="btn sub" id="mergeBtn">まとめる</button></div>
-      <div id="mergeMsg"></div></div></details>
-    <div class="row">
-      <button class="btn sub" id="mapExport">対応表の控えを保存</button>
-      <button class="btn sub" id="mapImportBtn">控えから読みこむ</button>
-      <input type="file" id="mapImport" accept=".csv" class="hidden">
-    </div>
-  </section>
 </main>
 
 <script>
@@ -181,9 +205,10 @@ const $ = id => document.getElementById(id);
 const STORE_KEY = "anon_tool_v1";
 
 function loadState() {
-  try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.map) { s.extra = s.extra || {}; s.alias = s.alias || {}; return s; } } catch (e) {}
-  return { map: { staff: {}, store: {} }, roles: {}, extra: {}, alias: {} }; // extra: { "S01": { addr: 住所, reg: 登録番号 } }
+  try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.map) { s.extra = s.extra || {}; s.alias = s.alias || {}; s.items = s.items || []; s.vals = s.vals || {}; return s; } } catch (e) {}
+  return { map: { staff: {}, store: {} }, roles: {}, extra: {}, alias: {}, items: [], vals: {} }; // extra: { "S01": { addr: 住所, reg: 登録番号 } }
 }
+let leakAckKey = "";
 function saveState() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
 let state = loadState();
 
@@ -262,22 +287,46 @@ function guessRole(name) {
   return "keep";
 }
 
+// 手当の項目ファイル(導入時にこちらから渡す):見出しが「手当の項目,単位」
+const isItemsFile = rows => rows.length && (rows[0][0] || "").replace(/^\ufeff/, "").trim() === "手当の項目";
+function importItems(rows) {
+  const items = rows.slice(1).map(r => ({ name: (r[0] || "").trim(), unit: (r[1] || "").trim() || "回" })).filter(it => it.name);
+  state.items = items; saveState();
+  return `<div class="msg ok">手当の項目を${items.length}個読みこみました(${items.map(i => esc(i.name)).join("、")})。</div>`;
+}
+const isMapFile = (name, rows) => rows.length && ["区分", "記号"].every(h => rows[0].map(x => x.trim()).includes(h)) && !rows[0].map(x => x.trim()).includes("金額");
 /* ---------------- ① 匿名化 ---------------- */
 // 1か月分が複数のCSVに分かれていても、まとめて入れられる。同じ人には全ファイルで同じ記号が付く
 let cur = null; // { files:[{name, header, rows}], names:[列名], roles:{列名: 役割}, stores:{ファイル番号: 店舗名} }
 setupDrop("dropA", "fileA", async files => {
-  const list = [], bad = [];
+  const list = [], bad = [], valFiles = []; let mapMsg = "";
   for (const f of files) {
     const rows = parseCSV(decode(await f.arrayBuffer()));
+    if (isMapFile(f.name, rows)) { mapMsg = importMapRows(rows); continue; }
+    if (isItemsFile(rows)) { mapMsg += importItems(rows); continue; }
+    { const hh = (rows[0] || []).map(h => h.replace(/^\ufeff/, "").trim()); // 手当・回数を表計算などで作ったもの:手当の項目名が2つ以上あり、売上の列がない
+      if (hh.filter(h => state.items.some(i => i.name === h)).length >= 2 && !hh.some(h => /金額|会計日/.test(h))) { valFiles.push({ name: f.name, rows }); continue; } }
     if (rows.length < 2) { bad.push(f.name); continue; }
     list.push({ name: f.name, header: rows[0].map(h => h.trim()), rows: rows.slice(1) });
   }
-  if (!list.length) { $("loadMsgA").innerHTML = '<div class="msg bad">CSVの中身が読み取れませんでした。サロンボードから出した売上CSVか確認してください。</div>'; return; }
+  $("afterSave").classList.add("hidden");
+  if (!list.length && cur && (mapMsg || valFiles.length)) { // 売上CSVを入れたあとに、対応表・手当のファイルだけを別に置いた場合
+    buildOutput();
+    $("loadMsgA").insertAdjacentHTML("beforeend", mapMsg + valFiles.map(importVals).join(""));
+    return;
+  }
+  if (!list.length) { $("loadMsgA").innerHTML = mapMsg || '<div class="msg bad">CSVの中身が読み取れませんでした。サロンボードから出した売上CSVか確認してください。</div>'; return; }
   const names = [...new Set(list.flatMap(f => f.header))];
   cur = { files: list, names, roles: Object.fromEntries(names.map(n => [n, guessRole(n)])), stores: {} };
   $("loadMsgA").innerHTML = `<div class="msg ok">${list.map(f => `「${esc(f.name)}」(${f.rows.length}行)`).join("、")}を読みこみました。</div>` +
-    (bad.length ? `<div class="msg bad">読めなかったファイル:${bad.map(esc).join("、")}</div>` : "");
-  renderCols(); $("colCard").classList.remove("hidden"); $("outCard").classList.remove("hidden");
+    (bad.length ? `<div class="msg bad">読めなかったファイル:${bad.map(esc).join("、")}</div>` : "") + mapMsg +
+    (!mapMsg && !Object.keys(state.map.staff).length ? '<div class="msg warn">前回の対応表が見つかりません。<b>はじめての場合はこのまま進めてください。</b>2回目以降なら、保管している「【送らない】対応表」のファイルも一緒に置き直してください(置かないと、前回と違う記号が付きます)。</div>' : "");
+  // 新しい月のCSVを入れたら、毎月の回数・金額は空にする(歩合率など%の項目は引き継ぐ)
+  const keep = new Set(state.items.filter(i => i.unit === "%").map(i => i.name));
+  for (const t of Object.keys(state.vals)) for (const k of Object.keys(state.vals[t])) if (!keep.has(k)) delete state.vals[t][k];
+  saveState();
+  renderCols(); $("colCard").classList.remove("hidden"); $("setCard").classList.remove("hidden"); $("outCard").classList.remove("hidden");
+  for (const vf of valFiles) $("loadMsgA").insertAdjacentHTML("beforeend", importVals(vf));
 });
 
 function renderCols() {
@@ -302,14 +351,23 @@ function renderCols() {
   buildOutput();
 }
 
-let outFiles = null, pendingMap = null;
+let outFiles = null, pendingMap = null, curToks = [];
 function buildOutput() {
   pendingMap = JSON.parse(JSON.stringify(state.map)); // 保存ボタンを押すまで対応表は確定しない
   const roleOf = n => cur.roles[n];
   const anyStoreCol = cur.names.some(n => roleOf(n) === "store");
   $("storeBox").classList.toggle("hidden", anyStoreCol);
-  const nStaff = new Set(), nStore = new Set(), leaks = new Set();
+  const nStaff = new Set(), nStore = new Set(), leaks = new Map(), toks = new Set();
   let selfBuy = 0;
+  // 人ではないスタッフ欄の値(サロンボードで「店販」「ルーム」などが担当者の欄に入る)。区分・カテゴリ等の値と重なるものと、決まった言葉
+  const catVals = new Set();
+  for (const f of cur.files) f.header.forEach((h, c) => { if (/^(区分|ジャンル|カテゴリ)$/.test(h.replace(/\s/g, ""))) for (const r of f.rows) { const v = norm(r[c] || ""); if (v) catVals.add(v); } });
+  const nonPerson = new Set();
+  const isNonPerson = v => { v = norm(v); if (!v) return false;
+    if (/^(店販|物販|店舗|ルーム|フリー|なし|未設定|その他|指定なし|スタッフなし)$/.test(v)) return true;
+    const head = v.split(" ")[0]; // 「ルーム C」のように、カテゴリ名の頭+記号の形も人ではない
+    for (const c of catVals) if (c === v || (v.length >= 2 && c.startsWith(v)) || (head.length >= 2 && head !== v && c.startsWith(head))) return true;
+    return false; };
   // 1回目:全ファイルのスタッフ・店舗に記号を付ける(ファイルをまたいで同じ人は同じ記号)
   outFiles = cur.files.map((f, fi) => {
     const keep = f.header.map((n, c) => c).filter(c => roleOf(f.header[c]) !== "del");
@@ -319,12 +377,13 @@ function buildOutput() {
     const rows = [(storeTok ? ["店舗"] : []).concat(keep.map(c => f.header[c]))];
     for (const r of f.rows) rows.push((storeTok ? [storeTok] : []).concat(keep.map(c => {
       const v = r[c] || "", role = roleOf(f.header[c]);
-      if (role === "staff") { if (norm(v)) nStaff.add(norm(v)); return getToken(pendingMap, "staff", v); }
+      if (role === "staff") { if (isNonPerson(v)) { nonPerson.add(norm(v)); return "外:" + norm(v); } if (norm(v)) nStaff.add(norm(v)); const tk = getToken(pendingMap, "staff", v); if (tk) toks.add(tk); return tk; }
       if (role === "store") { if (norm(v)) nStore.add(norm(v)); return getToken(pendingMap, "store", v); }
       return v;
     })));
     return { f, keep, storeTok, rows };
   });
+  for (const v of nonPerson) delete pendingMap.staff[v]; // 以前に記号を付けてしまった分は対応表から外す
   // 2回目:スタッフ本人の購入(お客様名がスタッフの名前と同じ行)に、そのスタッフの記号だけを付ける(名前は送らない)
   const byName = {}; for (const [real, tok] of Object.entries(pendingMap.staff)) byName[real.replace(/\s/g, "")] = tok;
   for (const [tok, ex] of Object.entries(state.extra)) if (/^S\d/.test(tok) && ex.real) byName[ex.real.replace(/\s/g, "")] = tok; // 本名でも照合
@@ -337,30 +396,78 @@ function buildOutput() {
   }
   // 漏れチェック:そのまま送る列に、実名が混ざっていないか
   const names = [...Object.keys(pendingMap.staff), ...Object.keys(pendingMap.store), ...Object.values(state.extra).map(e => norm(e.real || ""))].filter(n => n.length >= 2);
-  const names2 = names.flatMap(n => [n, ...n.split(" ").filter(p => p.length >= 2)]);
+  const names2 = [...new Set(names.flatMap(n => [n, ...n.split(" ").filter(p => p.length >= 2)]))].filter(n => !isNonPerson(n));
+  const found = v => names2.find(x => x.length >= 3 ? v.includes(x) : v === x);
   for (const o of outFiles) o.keep.forEach((c, k) => {
     const n = o.f.header[c]; if (roleOf(n) !== "keep") return;
-    for (const r of o.rows.slice(1)) { const v = norm(r[k + (o.storeTok ? 1 : 0)]); if (v && names2.some(x => v.includes(x))) { leaks.add(n); break; } }
+    for (const r of o.rows.slice(1)) { const v = norm(r[k + (o.storeTok ? 1 : 0)]); const hit = v && found(v); if (hit) { leaks.set(n, { hit, cell: v }); break; } }
   });
   let m = "";
-  if (leaks.size) m += `<div class="msg bad">「${[...leaks].map(esc).join("」「")}」の列に、スタッフ名か店舗名らしき文字が残っています。この列を「削除」か「記号」にしてください。</div>`;
+  const leakKey = [...leaks].map(([n, l]) => n + "\u0001" + l.hit).join("\u0002");
+  if (leaks.size) {
+    m += `<div class="msg bad"><b>念のためご確認ください。</b>送るファイルの中に、スタッフさんのお名前と同じ文字が見つかりました。<ul style="margin:6px 0">${[...leaks].map(([n, l]) => `<li>「${esc(l.cell)}」の中に「${esc(l.hit)}」</li>`).join("")}</ul>お名前とは関係なく、たまたま同じ文字が入っているだけなら、下にチェックを入れてください。保存できるようになります。<br>お名前そのものが入っている場合は、保存せずにご連絡ください。<br><label style="display:inline-block;margin-top:6px"><input type="checkbox" id="leakAck" ${leakAckKey === leakKey ? "checked" : ""}> お名前ではないので、このまま保存する</label></div>`;
+  }
   if (!hasStaffRole) m += '<div class="msg warn">「スタッフ→記号」の列がありません。担当スタッフの列を選んでください(歩合計算に必要です)。</div>';
   const delCount = cur.names.filter(n => roleOf(n) === "del").length;
   if (!m) m = `<div class="msg ok">確認OK。${cur.files.length > 1 ? cur.files.length + "ファイルで" : ""}スタッフ${nStaff.size}名・店舗${nStore.size}件を記号にし、${delCount}種類の列を削除します。</div>`;
+  if (nonPerson.size) m += `<div class="msg ok">スタッフの欄にある「${[...nonPerson].map(esc).join("」「")}」は人のお名前ではないので、記号にせず「外:${esc([...nonPerson][0])}」のように印を付けて送ります。</div>`;
   if (selfBuy) m += `<div class="msg ok">お客様名がスタッフと同じ行(スタッフ本人の購入)が${selfBuy}件ありました。「スタッフ購入」の列に記号だけを付けて送ります。</div>`;
   $("checkMsg").innerHTML = m;
-  $("saveAnon").disabled = leaks.size > 0;
-  $("saveAnon").textContent = cur.files.length > 1 ? `匿名化した${cur.files.length}ファイルをまとめて保存する(ZIP)` : "匿名化したCSVを保存する";
-  renderMap();
+  $("saveAnon").disabled = leaks.size > 0 && leakAckKey !== leakKey;
+  if ($("leakAck")) $("leakAck").onchange = e => { leakAckKey = e.target.checked ? leakKey : ""; $("saveAnon").disabled = !e.target.checked; };
+  $("saveAnon").textContent = "送るファイルを保存する" + (cur.files.length > 1 || state.items.length ? "(ZIP)" : "");
+  curToks = [...toks].sort(); renderMap(); renderAllow();
   $("previewTable").innerHTML = outFiles[0].rows.slice(0, 11).map((r, i) => "<tr>" + r.map(v => (i ? "<td>" : "<th>") + esc(v) + (i ? "</td>" : "</th>")).join("") + "</tr>").join("");
 }
 $("saveAnon").onclick = () => {
   state.map = pendingMap; saveState(); renderMap(); // ここで対応表を確定してこのパソコンに保存
-  if (outFiles.length === 1) return download(baseName(cur.files[0].name) + "_匿名化.csv", toCSV(outFiles[0].rows));
+  $("afterSave").classList.remove("hidden"); $("afterSaveMsg").innerHTML = "";
+  const allow = allowRows();
+  if (outFiles.length === 1 && !allow) return download(baseName(cur.files[0].name) + "_匿名化.csv", toCSV(outFiles[0].rows));
   const zipFiles = outFiles.map(o => ({ name: baseName(o.f.name) + "_匿名化.csv", data: new TextEncoder().encode(toCSV(o.rows)) }));
+  if (allow) zipFiles.push({ name: "手当・回数_匿名化.csv", data: new TextEncoder().encode(toCSV(allow)) });
   const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
   download("売上_" + ymd + "_匿名化.zip", ZIP.build(zipFiles), "application/zip");
 };
+
+/* ---------------- 今月の手当・回数 ---------------- */
+function staffLabel(tok) { const mp = Object.assign({}, state.map.staff, pendingMap ? pendingMap.staff : {}); return Object.entries(mp).filter(([, t]) => t === tok).map(([n]) => n).join("・") || tok; }
+function renderAllow() {
+  const on = state.items.length > 0;
+  $("allowCard").classList.toggle("hidden", !on || !cur); $("outStep").textContent = on ? "5" : "4";
+  if (!on) return;
+  const rows = [...curToks].sort((a, b) => staffLabel(a).localeCompare(staffLabel(b), "ja"));
+  $("allowTable").innerHTML = "<tr><th>スタッフ</th>" + state.items.map(i => `<th>${esc(i.name)}${i.unit && i.unit !== "文字" ? `<br><small>(${esc(i.unit)})</small>` : ""}</th>`).join("") + "</tr>" +
+    rows.map(t => `<tr><td>${esc(staffLabel(t))} <small class="muted">${esc(t)}</small></td>` + state.items.map(i => { const v = ((state.vals[t] || {})[i.name]) ?? "";
+      return `<td><input data-t="${esc(t)}" data-k="${esc(i.name)}" ${i.unit === "文字" ? 'type="text" style="width:12em"' : 'type="number" step="any" style="width:6em"'} value="${esc(v)}"></td>`; }).join("") + "</tr>").join("");
+  $("allowTable").querySelectorAll("input").forEach(inp => inp.oninput = () => {
+    const t = inp.dataset.t; state.vals[t] = state.vals[t] || {}; state.vals[t][inp.dataset.k] = inp.value.trim(); saveState();
+    if (!$("afterSave").classList.contains("hidden")) $("afterSaveMsg").innerHTML = '<div class="msg warn">手当の表を変えたので、もう一度「送るファイルを保存する」から保存し直してください。</div>';
+  });
+}
+// 手当・回数の表を、名前つきのCSV(1列目が名前)から読みこむ。名前はサロンボードの名前か本名で照合
+function importVals(vf) {
+  const head = vf.rows[0].map(h => h.replace(/^\ufeff/, "").trim()), key = n => norm(n).replace(/\s/g, "");
+  let ni = head.findIndex(h => /名前|氏名|スタッフ/.test(h)); if (ni < 0) ni = 0; // 名前の列
+  const byName = {}; for (const [n, t] of Object.entries(Object.assign({}, state.map.staff, pendingMap ? pendingMap.staff : {}))) byName[key(n)] = t;
+  for (const [t, ex] of Object.entries(state.extra)) if (/^S\d/.test(t) && ex.real) byName[key(ex.real)] = t;
+  const cols = head.map(h => state.items.find(i => i.name === h) ? h : null), unknownCols = head.filter((h, i) => i !== ni && !cols[i]);
+  let n = 0; const miss = [];
+  for (const r of vf.rows.slice(1)) {
+    const nm = (r[ni] || "").trim(); if (!nm) continue; const t = byName[key(nm)]; if (!t) { miss.push(nm); continue; }
+    state.vals[t] = state.vals[t] || {}; cols.forEach((c, i) => { if (c && i !== ni) state.vals[t][c] = (r[i] || "").trim(); }); n++;
+  }
+  saveState(); renderAllow();
+  return `<div class="msg ${miss.length || unknownCols.length ? "warn" : "ok"}">「${esc(vf.name)}」から${n}人分の手当・回数を読みこみました。` +
+    (miss.length ? `<br>見つからなかった名前:${miss.map(esc).join("、")}` : "") + (unknownCols.length ? `<br>項目にない列(読みこんでいません):${unknownCols.map(esc).join("、")}` : "") + "</div>";
+}
+// 送る表:記号ごとに1行。文字の欄にスタッフ名があれば記号に置きかえる
+function allowRows() {
+  if (!state.items.length) return null;
+  const names = Object.entries(pendingMap.staff).filter(([n]) => n.length >= 2).sort((a, b) => b[0].length - a[0].length);
+  const clean = v => { for (const [n, t] of names) v = v.split(n).join(t); return v; };
+  return [["記号", ...state.items.map(i => i.name)], ...curToks.map(t => [t, ...state.items.map(i => { const v = ((state.vals[t] || {})[i.name]) ?? ""; return i.unit === "文字" ? clean(String(v)) : v; })])];
+}
 
 /* ---------------- ② 実名にもどす ---------------- */
 // 記号 → もどす名前。スタッフは本名(登録がなければ源氏名で代用し、知らせる)
@@ -378,20 +485,24 @@ function reverseMap() {
 // S01 や 店A を、前後に英数字が続かないときだけ置きかえる(S010 や 店AB を誤って置きかえない)
 const TOKEN_RE = /(?<![A-Za-z0-9])(S\d{2,3}|店[A-Z]{1,2})(?![A-Za-z0-9])/g;
 // 請求書の差し込み欄 {{宛名}} {{S01:住所}} {{S01:登録番号}} {{S01:振込先}}
-const FIELD_RE = /\{\{(?:(S\d{2,3}):)?(住所|登録番号|振込先|宛名|源氏名|本名)\}\}/g;
+const FIELD_RE = /\{\{(?:(S\d{2,3}):)?(住所|登録番号|振込先|宛名|お店|源氏名|本名)\}\}/g; // {{お店}} は敬称なしのお店の名前(支払明細書の発行者)
 const FIELD_KEY = { 住所: "addr", 登録番号: "reg", 振込先: "bank" };
+// {{S01:登録者のみ:…}} はインボイス登録番号がある人だけ、{{S01:登録なしのみ:…}} はない人だけ中身を出す
+const COND_RE = /\{\{(S\d{2,3}):(登録者のみ|登録なしのみ):([^}]*)\}\}/g;
 function restoreText(text, rev, isHtml, stat) {
+  text = text.replace(COND_RE, (_, tok, kind, body) => { const t = state.alias[tok] || tok, has = !!((state.extra[t] || {}).reg || "").trim(); stat.count++; return (kind === "登録者のみ") === has ? body : ""; });
   text = text.replace(FIELD_RE, (_, tok, field) => {
     if (field === "源氏名" && tok) { const t2 = state.alias[tok] || tok, g = genjiOf(t2).join("・"); stat.count++; return isHtml ? esc(g) : g; }
     const t3 = tok ? (state.alias[tok] || tok) : tok;
-    const v = (field === "宛名" ? ((state.extra._salon || {}).name || "") : field === "本名" ? (rev[tok] || "") : t3 ? ((state.extra[t3] || {})[FIELD_KEY[field]] || "") : "").trim();
-    if (!v) { stat.missing.add(field === "宛名" ? "請求書の宛名" : (rev[tok] || tok) + "の" + field); return ""; }
-    stat.count++; if (isHtml === "xml") return esc(v); // Excelの中は改行タグを入れない
-    return isHtml ? esc(v).replace(/\n/g, "<br>") : v;
+    const v = (field === "宛名" || field === "お店" ? ((state.extra._salon || {}).name || "") : field === "本名" ? (rev[tok] || "") : t3 ? ((state.extra[t3] || {})[FIELD_KEY[field]] || "") : "").trim();
+    if (!v) { if (field === "宛名" || field === "お店") stat.missing.add("請求書の宛名(お店の名前)"); return ""; } // 住所・登録番号・振込先は任意(空欄のまま)
+    const lv = field === "登録番号" ? "登録番号:" + v : field === "振込先" ? "お振込先:" + v : field === "宛名" ? v + " " + ((state.extra._salon || {}).hon || "御中") : v; // 空欄なら見出しごと出さない
+    stat.count++; if (isHtml === "xml") return esc(lv); // Excelの中は改行タグを入れない
+    return isHtml ? ((field === "住所" || field === "登録番号") ? "<br>" : "") + esc(lv).replace(/\n/g, "<br>") : lv; // 請求書の差出人欄は、空なら改行ごと出さない
   });
   return text.replace(TOKEN_RE, t => {
     if (rev[t] === undefined) { stat.unknown.add(t); return t; }
-    if (rev._fallback && rev._fallback.has(t)) stat.missing.add(rev[t] + "の本名(源氏名のまま入れました)");
+    // 本名が空なら、サロンボード上の名前をそのまま使う(警告しない)
     stat.count++; return isHtml ? esc(rev[t]) : rev[t];
   });
 }
@@ -437,10 +548,19 @@ function combineHtml(list) {
   return `<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><title>請求書(まとめて印刷)</title>${style}<style>.pg{break-after:page;page-break-after:always}.pg:last-child{break-after:auto;page-break-after:auto}</style></head><body>` +
     bodies.map(b => `<div class="pg">${b}</div>`).join("") + "</body></html>";
 }
+let pendingB = []; // 受け取ったファイルを覚えておき、対応表を後から置いても戻せるようにする
 setupDrop("dropB", "fileB", async files => {
+  let mapMsg = ""; const rest = [];
+  for (const f of files) {
+    if (/\.csv$/i.test(f.name)) { const rows = parseCSV(decode(await f.arrayBuffer())); if (isMapFile(f.name, rows)) { mapMsg = importMapRows(rows); continue; } }
+    rest.push(f);
+  }
+  if (rest.length) pendingB = rest;
+  files = pendingB;
   const rev = reverseMap();
-  if (!Object.keys(rev).length) { $("restoreMsg").innerHTML = '<div class="msg bad">このパソコンに対応表がありません。匿名化したのと同じパソコン・同じブラウザで開くか、「控えから読みこむ」で対応表を入れてください。</div>'; return; }
-  $("restoreMsg").innerHTML = ""; $("restoreList").innerHTML = "";
+  if (!Object.keys(rev).filter(k => k !== "_fallback").length) { $("restoreList").innerHTML = ""; $("restoreMsg").innerHTML = '<div class="msg bad">対応表がありません。お店で保管している「【送らない】対応表」のファイルも、この枠に置いてください(受け取ったファイルはそのままで大丈夫です)。</div>'; return; }
+  if (!files.length) { $("restoreMsg").innerHTML = mapMsg + '<div class="msg">続けて、受け取ったファイルをこの枠に置いてください。</div>'; return; }
+  $("restoreMsg").innerHTML = mapMsg; $("restoreList").innerHTML = "";
   for (const f of files) {
     const stat = { count: 0, unknown: new Set(), missing: new Set(), skipped: new Set() }, htmls = [];
     const div = document.createElement("div");
@@ -450,8 +570,8 @@ setupDrop("dropB", "fileB", async files => {
     const name = restoredName(f.name, rev, stat);
     div.className = "msg " + (stat.unknown.size || stat.missing.size ? "warn" : "ok");
     div.innerHTML = `「${esc(f.name)}」:${stat.count}か所を実名にもどしました。` +
-      (stat.unknown.size ? `<br>対応表にない記号がありました:${[...stat.unknown].map(esc).join("、")}(控えから対応表を読みこむと直る場合があります)` : "") +
-      (stat.missing.size ? `<br>未入力の項目:${[...stat.missing].map(esc).join("、")}(下の対応表で入力してから、もう一度ファイルを置いてください)` : "");
+      (stat.unknown.size ? `<br>対応表にない記号がありました:${[...stat.unknown].map(esc).join("、")}(最新の「【送らない】対応表」のファイルを一緒に置くと直る場合があります)` : "") +
+      (stat.missing.size ? `<br>未入力の項目:${[...stat.missing].map(esc).join("、")}(「① 送る前に」の画面のステップ3で入力できます)` : "");
     const row = document.createElement("div"); row.className = "row";
     const b = document.createElement("button"); b.className = "btn"; b.textContent = "保存する(" + name + ")";
     b.onclick = () => download(name, out, "application/octet-stream"); row.appendChild(b);
@@ -459,9 +579,9 @@ setupDrop("dropB", "fileB", async files => {
     if (htmls.length) {
       const pr = document.createElement("div"); pr.className = "row";
       pr.insertAdjacentHTML("beforeend", '<span class="muted">印刷・PDF保存:</span>');
-      const invs = htmls.filter(h => /請求書/.test(h.name));
+      const invs = htmls.filter(h => /請求書|支払明細書/.test(h.name)), kindName = invs.some(h => /支払明細書/.test(h.name)) ? "支払明細書" : "請求書";
       if (invs.length > 1) {
-        const all = document.createElement("button"); all.className = "btn"; all.textContent = `請求書 ${invs.length}名分をまとめて印刷・PDF保存`;
+        const all = document.createElement("button"); all.className = "btn"; all.textContent = `${kindName} ${invs.length}名分をまとめて印刷・PDF保存`;
         all.onclick = () => openPrint(combineHtml(invs.map(h => h.html))); pr.appendChild(all);
       }
       for (const h of htmls) {
@@ -476,30 +596,33 @@ setupDrop("dropB", "fileB", async files => {
 
 /* ---------------- 対応表 ---------------- */
 function renderMap() {
-  const toks = [...new Set(Object.values(state.map.staff))].sort(), nt = Object.keys(state.map.store).length;
-  $("mapSummary").innerHTML = `<p>このパソコンに保存中:スタッフ ${toks.length}名、店舗 ${nt}件</p>`;
-  let h = "<tr><th>区分</th><th>記号</th><th>源氏名(サロンボード上)</th><th>本名(請求書用)</th><th>住所</th><th>インボイス登録番号</th><th>振込先</th></tr>";
-  for (const tok of toks) {
-    const ex = state.extra[tok] || {};
-    h += `<tr><td>スタッフ</td><td>${esc(tok)}</td><td>${genjiOf(tok).map(esc).join("<br>")}</td>` +
-      `<td><input data-t="${esc(tok)}" data-f="real" value="${esc(ex.real || "")}" style="width:9em" placeholder="例:山田 花子"></td>` +
-      `<td><input data-t="${esc(tok)}" data-f="addr" value="${esc(ex.addr || "")}" style="width:16em" placeholder="例:東京都○○区…"></td>` +
-      `<td><input data-t="${esc(tok)}" data-f="reg" value="${esc(ex.reg || "")}" style="width:10em" placeholder="例:T1234567890123"><div class="regmsg muted"></div></td>` +
-      `<td><input data-t="${esc(tok)}" data-f="bank" value="${esc(ex.bank || "")}" style="width:14em" placeholder="例:○○銀行 △△支店 普通 1234567"></td></tr>`;
-  }
-  for (const [real, tok] of Object.entries(state.map.store)) h += `<tr><td>店舗</td><td>${esc(tok)}</td><td>${esc(real)}</td><td></td><td></td><td></td><td></td></tr>`;
-  $("mapTable").innerHTML = h;
-  $("salonName").value = (state.extra._salon || {}).name || "";
-  $("mapTable").querySelectorAll("input").forEach(inp => {
-    const check = () => { if (inp.dataset.f === "reg") { const v = inp.value.trim(); inp.nextElementSibling.textContent = v && !/^T\d{13}$/.test(v) ? "「T」と数字13桁の形になっていません" : ""; } };
-    check();
-    inp.oninput = () => { const t = inp.dataset.t; state.extra[t] = state.extra[t] || {}; state.extra[t][inp.dataset.f] = inp.value.trim(); saveState(); check(); };
-  });
+  const mp = Object.assign({}, state.map.staff, pendingMap ? pendingMap.staff : {}); // 保存前の新しいスタッフも選べるように
+  const label = tok => { const g = Object.entries(mp).filter(([, t]) => t === tok).map(([n]) => n).join("・"); return g ? g : tok; };
+  const toks = [...new Set(Object.values(mp))].sort((x, y) => label(x).localeCompare(label(y), "ja"));
+  $("mapSummary").innerHTML = "";
+  const opts = toks.map(t => `<option value="${esc(t)}">${esc(label(t))}</option>`).join("");
+  const listOf = (f, show) => toks.filter(t => (state.extra[t] || {})[f]).map(t => `<div class="row" style="margin:2px 0">${esc(label(t))} → <b>${esc(show(state.extra[t][f]))}</b> <button class="btn sub" data-del="${esc(t)}" data-f="${f}">取り消す</button></div>`).join("");
+  $("realList").innerHTML = listOf("real", v => v); $("regList").innerHTML = listOf("reg", v => v); $("addrList").innerHTML = listOf("addr", v => v); $("bankList").innerHTML = listOf("bank", v => v);
+  $("realWho").innerHTML = opts; $("regWho").innerHTML = opts; $("addrWho").innerHTML = opts; $("bankWho").innerHTML = opts;
+  document.querySelectorAll("#realList [data-del], #regList [data-del], #addrList [data-del], #bankList [data-del]").forEach(b => b.onclick = () => { delete state.extra[b.dataset.t || b.dataset.del][b.dataset.f]; saveState(); renderMap(); mapChanged(); });
+  $("salonName").value = (state.extra._salon || {}).name || ""; $("salonHon").value = (state.extra._salon || {}).hon || "御中";
+
+
   // 源氏名をまとめる:今読みこんでいるCSVの新しい源氏名も選べる
   const allNames = Object.entries(Object.assign({}, pendingMap ? pendingMap.staff : {}, state.map.staff));
   $("mergeName").innerHTML = allNames.map(([n, t]) => `<option value="${esc(n)}">${esc(n)}(いま ${esc(t)})</option>`).join("");
-  $("mergeTo").innerHTML = toks.map(t => `<option>${esc(t)}</option>`).join("") ;
+  $("mergeTo").innerHTML = toks.map(t => `<option value="${esc(t)}">${esc(label(t))}</option>`).join("");
 }
+function mapChanged() { if (!$("afterSave").classList.contains("hidden")) $("afterSaveMsg").innerHTML = '<div class="msg warn">内容を変えたので、もう一度「【送らない】対応表を保存する」を押してください。</div>'; }
+function setExtra(t, f, v) { state.extra[t] = state.extra[t] || {}; state.extra[t][f] = v; saveState(); renderMap(); mapChanged(); }
+$("realAdd").onclick = () => { const v = $("realVal").value.trim(); if (!v || !$("realWho").value) return; setExtra($("realWho").value, "real", v); $("realVal").value = ""; };
+$("bankAdd").onclick = () => { const v = $("bankVal").value.trim(); if (!v || !$("bankWho").value) return; setExtra($("bankWho").value, "bank", v); $("bankVal").value = ""; };
+$("addrAdd").onclick = () => { const v = $("addrVal").value.trim(); if (!v || !$("addrWho").value) return; setExtra($("addrWho").value, "addr", v); $("addrVal").value = ""; };
+$("regAdd").onclick = () => {
+  const v = $("regVal").value.trim().replace(/^t/, "T"); if (!v || !$("regWho").value) return;
+  if (!/^T\d{13}$/.test(v)) { $("regErr").innerHTML = '<div class="msg warn">「T」と数字13桁で入れてください。</div>'; return; }
+  $("regErr").innerHTML = ""; setExtra($("regWho").value, "reg", v); $("regVal").value = "";
+};
 $("mergeBtn").onclick = () => {
   const name = $("mergeName").value, to = $("mergeTo").value; if (!name || !to) return;
   const saved = state.map.staff[name], from = saved || (pendingMap && pendingMap.staff[name]);
@@ -515,27 +638,30 @@ $("mergeBtn").onclick = () => {
   saveState(); renderMap(); if (cur) buildOutput();
   $("mergeMsg").innerHTML = `<div class="msg ok">「${esc(name)}」を ${esc(to)} にまとめました。${saved ? `前の記号 ${esc(saved)} の付いたファイルも ${esc(to)} の人として戻せます。` : ""}</div>`;
 };
-$("mapExport").onclick = () => {
+$("saveMapAfter").onclick = () => { exportMap(); $("afterSaveMsg").innerHTML = '<div class="msg ok">保存しました。これで完了です。送るのは、先に保存した「_匿名化」のファイルだけです。</div>'; };
+function exportMap() {
   const rows = [["区分", "記号", "源氏名", "本名", "住所", "インボイス登録番号", "振込先"]];
-  rows.push(["宛名", "", (state.extra._salon || {}).name || "", "", "", "", ""]);
+  rows.push(["宛名", "", (state.extra._salon || {}).name || "", (state.extra._salon || {}).hon || "御中", "", "", ""]); // 宛名の行は「本名」の欄に敬称
   for (const [name, tok] of Object.entries(state.map.staff)) { const ex = state.extra[tok] || {}; rows.push(["スタッフ", tok, name, ex.real || "", ex.addr || "", ex.reg || "", ex.bank || ""]); }
   for (const [name, tok] of Object.entries(state.map.store)) rows.push(["店舗", tok, name, "", "", "", ""]);
   for (const [old, to] of Object.entries(state.alias)) rows.push(["まとめた記号", old, to, "", "", "", ""]);
+  for (const it of state.items) rows.push(["手当の項目", "", it.name, it.unit, "", "", ""]);
+  for (const [t, vs] of Object.entries(state.vals)) for (const [k, v] of Object.entries(vs)) if (v !== "" && (state.items.find(i => i.name === k) || {}).unit === "%") rows.push(["引き継ぐ値", t, k, v, "", "", ""]);
   const d = new Date(), ymd = d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + String(d.getDate()).padStart(2, "0");
-  download("対応表_控え_" + ymd + "_外に出さない.csv", toCSV(rows));
-};
-$("mapImportBtn").onclick = () => $("mapImport").click();
-$("mapImport").onchange = async () => {
-  const f = $("mapImport").files[0]; if (!f) return; $("mapImport").value = "";
-  const all = parseCSV(decode(await f.arrayBuffer())), head = all[0].map(h => h.trim());
+  download("【送らない】対応表_" + ymd + ".csv", toCSV(rows));
+}
+function importMapRows(all) {
+  const head = all[0].map(h => h.trim());
   const col = (...ns) => head.findIndex(h => ns.includes(h)); // 列名で読む(古い控えの形にも対応)
   const iL = col("区分"), iT = col("記号"), iN = col("源氏名", "実名"), iR = col("本名"), iA = col("住所"), iG = col("インボイス登録番号"), iB = col("振込先");
   const g = (r, i) => i < 0 ? "" : (r[i] || "").trim();
-  let n = 0, conflict = [];
+  let n = 0, conflict = [], itemsReset = false;
   for (const r of all.slice(1)) {
     const label = g(r, iL), tok = g(r, iT), name = g(r, iN);
-    if (label === "宛名") { if (name) state.extra._salon = { name }; continue; }
+    if (label === "宛名") { if (name) state.extra._salon = { name, hon: g(r, iR) === "様" ? "様" : "御中" }; continue; }
     if (label === "まとめた記号") { if (tok && name) state.alias[tok] = name; continue; }
+    if (label === "手当の項目") { if (!itemsReset) { state.items = []; itemsReset = true; } if (name) state.items.push({ name, unit: g(r, iR) || "回" }); continue; }
+    if (label === "引き継ぐ値") { if (tok && name) { state.vals[tok] = state.vals[tok] || {}; state.vals[tok][name] = g(r, iR); } continue; }
     const kind = label === "スタッフ" ? "staff" : label === "店舗" ? "store" : null;
     if (!kind || !tok || !name) continue;
     const nn = norm(name);
@@ -544,10 +670,10 @@ $("mapImport").onchange = async () => {
     if (kind === "staff") { const ex = state.extra[tok] = state.extra[tok] || {}; for (const [k, i] of [["real", iR], ["addr", iA], ["reg", iG], ["bank", iB]]) if (g(r, i)) ex[k] = g(r, i); }
   }
   saveState(); renderMap();
-  $("mapSummary").insertAdjacentHTML("beforeend", `<div class="msg ${conflict.length ? "warn" : "ok"}">控えから${n}件を読みこみました。` +
-    (conflict.length ? `記号が重なったため読みこまなかったもの:${conflict.map(esc).join("、")}` : "") + "</div>");
-};
-$("salonName").oninput = () => { state.extra._salon = { name: $("salonName").value.trim() }; saveState(); };
+  return `<div class="msg ${conflict.length ? "warn" : "ok"}">対応表のファイルから${n}件を読みこみました。` +
+    (conflict.length ? `記号が重なったため読みこまなかったもの:${conflict.map(esc).join("、")}` : "") + "</div>";
+}
+$("salonName").oninput = $("salonHon").onchange = () => { state.extra._salon = { name: $("salonName").value.trim(), hon: $("salonHon").value }; saveState(); mapChanged(); };
 renderMap();
 </script>
 </body>
