@@ -386,7 +386,8 @@ function restoreText(text, rev, isHtml, stat) {
     const t3 = tok ? (state.alias[tok] || tok) : tok;
     const v = (field === "宛名" ? ((state.extra._salon || {}).name || "") : field === "本名" ? (rev[tok] || "") : t3 ? ((state.extra[t3] || {})[FIELD_KEY[field]] || "") : "").trim();
     if (!v) { stat.missing.add(field === "宛名" ? "請求書の宛名" : (rev[tok] || tok) + "の" + field); return ""; }
-    stat.count++; return isHtml ? esc(v).replace(/\n/g, "<br>") : v;
+    stat.count++; if (isHtml === "xml") return esc(v); // Excelの中は改行タグを入れない
+    return isHtml ? esc(v).replace(/\n/g, "<br>") : v;
   });
   return text.replace(TOKEN_RE, t => {
     if (rev[t] === undefined) { stat.unknown.add(t); return t; }
@@ -411,7 +412,7 @@ async function restoreFile(name, bytes, rev, stat, htmls) {
   }
   if (ext === "xlsx") {
     const entries = await ZIP.read(bytes);
-    for (const e of entries) if (/^(xl\/worksheets\/[^\/]+|xl\/sharedStrings|docProps\/[^\/]+)\.xml$/.test(e.name)) e.data = enc8.encode(dec8.decode(e.data).replace(/(<(?:t|dc:title)(?:\s[^>]*)?>)([^<]*)(<\/(?:t|dc:title)>)/g, (_, o, t, c) => o + restoreText(t, rev, true, stat) + c)); // 文字の部分だけ(セル番地 S10 などは触らない)
+    for (const e of entries) if (/^(xl\/worksheets\/[^\/]+|xl\/sharedStrings|docProps\/[^\/]+)\.xml$/.test(e.name)) e.data = enc8.encode(dec8.decode(e.data).replace(/(<(?:t|dc:title)(?:\s[^>]*)?>)([^<]*)(<\/(?:t|dc:title)>)/g, (_, o, t, c) => o + restoreText(t, rev, "xml", stat) + c)); // 文字の部分だけ(セル番地 S10 などは触らない)
     return ZIP.build(entries);
   }
   if (ext === "zip") {
