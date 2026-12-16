@@ -138,6 +138,10 @@ textarea{min-height:130px;resize:vertical}
 .check input{width:22px;height:22px;min-height:0;margin-top:3px;flex:none}
 form .btn{grid-column:1/-1;justify-self:start;cursor:pointer;background:var(--mintink);color:var(--mint);border-color:var(--mintink)}
 #sent{grid-column:1/-1;background:var(--bg);color:var(--ink);border-radius:12px;padding:16px 20px;display:none}
+fieldset.radios{grid-column:1/-1;border:0;padding:0;margin:0;min-width:0;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
+fieldset.radios legend{padding:0;margin-bottom:6px;width:100%;font-size:15px;font-weight:700}
+fieldset.radios label{flex-direction:row;align-items:center;gap:8px;font-weight:400;min-height:44px}
+fieldset.radios input{width:22px;height:22px;min-height:0;margin:0}
 @media(max-width:640px){form{grid-template-columns:minmax(0,1fr)}}
 
 
@@ -426,6 +430,10 @@ footer a{color:inherit}
       <label>お名前<input id="name" name="name" autocomplete="name" required></label>
       <label>店名<input id="shop" name="shop" autocomplete="organization" required></label>
       <label class="full">メールアドレス<input id="email" name="email" type="email" autocomplete="email" required></label>
+      <fieldset class="full radios"><legend>ご用件</legend>
+        <label><input type="radio" name="kind" value="お問い合わせ" checked>相談・質問</label>
+        <label><input type="radio" name="kind" value="お申し込み">申し込み</label>
+      </fieldset>
       <label>業務委託スタッフの人数
         <select id="staff" name="staff">
           <option value="">選んでください</option>
@@ -439,7 +447,7 @@ footer a{color:inherit}
       </label>
       <label class="full">ご相談内容 <span>歩合の決め方（例：施術売上の50%、指名1件500円）や、今の請求書の作り方など、わかる範囲で</span><textarea id="msg" name="msg"></textarea></label>
       <label class="full check"><input type="checkbox" id="agree" required>入力した内容を、お問い合わせへの返信のために使うことに同意します</label>
-      <button class="btn" type="submit">送信内容を確認する</button>
+      <button class="btn" type="submit" id="sendbtn">送信する</button>
       <div id="sent" role="status"></div>
     </form>
     <p class="note" style="margin-top:20px">メールでのお問い合わせ：<a href="mailto:buai.daikou@gmail.com">buai.daikou@gmail.com</a></p>
@@ -463,17 +471,41 @@ footer a{color:inherit}
 
   const f=document.getElementById('f'),out=document.getElementById('sent');
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  f.addEventListener('submit',e=>{
+  // 送信先: Googleフォーム（buai.daikou@gmail.com が所有）
+  const GF='https://docs.google.com/forms/d/e/1FAIpQLSdZPCvFUdC4haDURfx9MLaGVx8Y9EugllY7VtuIVNHvTa2PVA/formResponse';
+  const E={name:'entry.719100197',shop:'entry.948759711',email:'entry.812345592',staff:'entry.1477411174',
+           system:'entry.977107825',kind:'entry.1810617978',msg:'entry.1621307950',agree:'entry.1665656333'};
+  // Googleフォーム側の同意の選択肢と一字一句同じにすること（違うと受け付けられない）
+  const AGREE_VALUE='入力した内容を、お問い合わせへの返信のために使うことに同意します';
+  const btn=document.getElementById('sendbtn');
+  f.addEventListener('submit',async e=>{
     e.preventDefault();
     const v=id=>document.getElementById(id).value.trim();
     const miss=[];
-    if(!v('name'))miss.push('お名前');
-    if(!v('shop'))miss.push('店名');
-    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('email')))miss.push('メールアドレス');
+    if(!v('email')||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v('email')))miss.push('メールアドレス');
+    if(!v('staff'))miss.push('スタッフの人数');
+    if(!v('msg'))miss.push('ご相談内容');
     if(!document.getElementById('agree').checked)miss.push('同意のチェック');
     out.style.display='block';
     if(miss.length){out.innerHTML='入力をご確認ください：'+esc(miss.join('、'));return;}
-    out.innerHTML=`<b>${esc(v('shop'))} ${esc(v('name'))} 様、ありがとうございます。</b><br>これは試作ページのため、実際には送信されません。公開時は、ここから運営者に届くよう設定します。`;
+    const kind=f.querySelector('input[name=kind]:checked').value;
+    const p=new URLSearchParams();
+    p.append(E.name,v('name'));p.append(E.shop,v('shop'));p.append(E.email,v('email'));
+    p.append(E.staff,v('staff'));p.append(E.kind,kind);p.append(E.msg,v('msg'));p.append(E.agree,AGREE_VALUE);
+    if(v('system')==='サロンボード')p.append(E.system,'サロンボード');
+    else{p.append(E.system,'__other_option__');p.append(E.system+'.other_option_response',v('system'));}
+    btn.disabled=true;btn.textContent='送信しています…';
+    try{
+      await fetch(GF,{method:'POST',mode:'no-cors',body:p});
+      const who=[v('shop'),v('name')].filter(Boolean).join(' ');
+      out.innerHTML=`<b>${who?esc(who)+' 様、':''}ありがとうございます。送信しました。</b><br>${kind==='お申し込み'?'お申し込み':'ご相談'}の内容を確認し、入力いただいたメールアドレスにご返信します（返信の目安は即日です）。数日たっても届かない場合は、迷惑メールフォルダをご確認いただくか、下のメールアドレスへご連絡ください。`;
+      f.querySelectorAll('input:not([type=radio]):not([type=checkbox]),textarea').forEach(x=>x.value='');
+      document.getElementById('agree').checked=false;
+      btn.textContent='送信しました';
+    }catch(err){
+      out.innerHTML='送信できませんでした。通信環境をご確認のうえ、もう一度お試しいただくか、下のメールアドレスへ直接ご連絡ください。';
+      btn.disabled=false;btn.textContent='送信する';
+    }
   });
 }
 </script>
